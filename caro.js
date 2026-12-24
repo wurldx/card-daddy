@@ -282,7 +282,7 @@ if (spot) op *= 1 - spot * .85 * (1 - lit); // spotlight dims everything but the
 let cr = 0; // upright: measure how far the card's 'up' is turned on screen, and cancel it
 if (Mv && lit > .01) { const u = t.up; UP.x = Mv.m11 * u.x + Mv.m21 * u.y + Mv.m31 * u.z + Mv.m41 * u.w; UP.y = Mv.m12 * u.x + Mv.m22 * u.y + Mv.m32 * u.z + Mv.m42 * u.w; cr = -lit * (Math.atan2(UP.x, -UP.y) / RAD + P.rot); }
 let sc = 1, ta = 0; // size slope: bigger and leaning toward the viewer at one end of the screen
-if (z > -.3 && (P.slope || P.slopeTilt)) { const cm = pus[i] * Math.cos(sd) + pxs[i] * Math.sin(sd); sc = 1 + P.slope / 100 * .8 * cm; ta = P.slopeTilt * cm; }
+if (z > -.3 && (P.slope || P.slopeTilt)) { const cm = pus[i] * Math.cos(sd) + pxs[i] * Math.sin(sd); sc = Math.max(.04, 1 + P.slope / 100 * .8 * cm); ta = P.slopeTilt * cm; }
 if (t.cr !== cr || t.sc !== sc || t.ta !== ta) { t.cr = cr; t.sc = sc; t.ta = ta; setXf(t); }
 op = Math.round(op * P.opac) / 100;
 if (force || t.op !== op) { t.op = op; t.sl.forEach(s => s.el.style.opacity = op); t.lns.forEach(e => e.style.opacity = op); }
@@ -362,7 +362,7 @@ const SECS = [
 ["tilt","Pole tilt toward you",-60,70,1,"°"], ["lean","Lean sideways",-45,45,1,"°"], ["body","Show sphere body (skeleton)"], ["lines","Show grid lines"], ["num","Show numbers"]]],
 ["Animation", 0, [["spin","Auto-rotate (endless loop)"], ["speed","Rotation speed",0,150,1,""], ["mode","Animation mode",[["graceful","Graceful"],["snappy","Snappy"]]]]],
 ["Interaction", 0, [["momentum","Momentum after drag release"], ["drag","Drag sensitivity",20,250,1,"%"], ["resume","Resume rotation after drag",0,3000,100,"ms"]]],
-["Visual Effects", 0, [["fade","Fade toward the edges",0,100,1,"%"], ["slope","Size slope (big at one end)",0,100,1,"%"], ["slopeDir","Slope direction (0° = top)",0,360,5,"°"], ["slopeTilt","Slope tilt",0,45,1,"°"], ["spotOn","Spotlight on the facing card"], ["spot","Dim the other cards",0,100,1,"%"], ["spotW","Spotlight size (sharp area)",8,60,1,"°"], ["upright","Keep the spotlight card upright"], ["hl","Accent-colour highlight on the card"],
+["Visual Effects", 0, [["fade","Fade toward the edges",0,100,1,"%"], ["slope","Size slope (big at one end)",0,300,1,"%"], ["slopeDir","Slope direction (0° = top)",0,360,5,"°"], ["slopeTilt","Slope tilt",0,45,1,"°"], ["spotOn","Spotlight on the facing card"], ["spot","Dim the other cards",0,100,1,"%"], ["spotW","Spotlight size (sharp area)",8,60,1,"°"], ["upright","Keep the spotlight card upright"], ["hl","Accent-colour highlight on the card"],
 ["blurOn","Blur every card outside the spotlight"], ["blur","Blur amount",0,12,.5,"px"], ["shOn","Card shadows"], ["sh","Shadow intensity",0,100,1,"%"], ["shBlur","Shadow blur",0,30,1,"px"]]]
 ];
 

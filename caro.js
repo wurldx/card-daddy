@@ -369,7 +369,7 @@ const SECS = [
 const DEP = {eqRows:"eqOn", spot:"spotOn", blur:"blurOn", sh:"shOn", shBlur:"shOn"};
 const DEF_KEYS = new Set(Object.keys(DEF));
 const ctl = document.getElementById("ctl"), syncs = [];
-function sec(title, open, id){ const d = document.createElement("details"); d.className = "sec"; d.open = !!open; if (id) d.id = id; d.innerHTML = `<summary><span class="sec-t">${title}</span><span class="sec-n" aria-hidden="true"></span></summary><div></div>`; ctl.appendChild(d); return d; }
+function sec(title, open, id){ const d = document.createElement("details"); d.className = "sec"; d.open = !!open; if (id) d.id = id; d.innerHTML = `<summary><span class="sec-t">${title}</span></summary><div></div>`; ctl.appendChild(d); return d; }
 function onCfg(){ syncs.forEach(s => s()); scheduleCode(); }
 window.onCfg = onCfg;
 syncs.push(syncSpin, syncTheme);
@@ -521,11 +521,7 @@ const resetBtn = document.getElementById("reset"), resetLbl = document.getElemen
 function refreshChangedUI(){
 const counts = new Map();
 changedKeys.forEach(k => { const s = keySec.get(k); if (s) counts.set(s, (counts.get(s) || 0) + 1); });
-ctl.querySelectorAll(".sec").forEach(s => {
-const n = counts.get(s) || 0, b = s.querySelector(".sec-n");
-s.classList.toggle("has-change", n > 0);
-if (b) b.textContent = n ? String(n) : "";
-});
+ctl.querySelectorAll(".sec").forEach(s => s.classList.toggle("has-change", (counts.get(s) || 0) > 0));
 const n = changedKeys.size;
 resetLbl.textContent = n ? "Reset " + n + (n === 1 ? " change" : " changes") : "No changes from defaults";
 resetBtn.disabled = !n;

@@ -64,9 +64,9 @@ return {el, face: f, W, h, ht, hb};
 }
 
 function meas(){
-const p = P.persp / 100, f = p / Math.sqrt(p * p - 1);
-const vw = view.clientWidth - parseFloat(getComputedStyle(view).paddingRight);
-return Math.max(90, Math.min(vw * .46, view.clientHeight * .46, 420)) * P.size / 100;
+const vw = view.clientWidth - parseFloat(getComputedStyle(view).paddingRight), vh = view.clientHeight;
+const fit = Math.max(60, Math.min(vw * .46, vh * .46, 420)); // radius that fits the view at size 100
+return fit * P.size / 100; // size is free to grow past the view: big values crop the sphere
 }
 
 // ---- Card generation ----
@@ -80,19 +80,28 @@ ball.style.perspective = R * p + "px";
 STEP = 180 / P.rows;
 const slotGap = Math.min(.9, P.gap / 100);            // share of the slot always kept empty (gap)
 const free = 1 - slotGap;                            // share of the slot a card may fill
-// cs = how much of the slot the card fills. Capped at `free`, so the reserved gap can never
-// shrink and cards can never overlap.
-const gw = Math.max(.02, Math.min(free, (P.cw / 100) * (P.cs / 100))), gh = Math.max(.02, Math.min(free, (P.ch / 100) * (P.cs / 100)));
+// cs = how much of the slot the card fills. Up to 100% it is capped at `free`, so the reserved gap
+// never shrinks. Above 100% the card closes the gap, then stops at the cell edge: a card is never
+// allowed past its own cell, so cards can never overlap.
+const fill = r => {
+if (P.cs <= 100) return Math.max(.02, Math.min(free, (r / 100) * (P.cs / 100)));
+const a = Math.max(.02, Math.min(free, r / 100));
+return Math.max(.02, Math.min(1, a + (P.cs - 100) / 100 * (1 - a)));
+};
+const gw = fill(P.cw), gh = fill(P.ch);
 const d0 = 360 / P.ring;
 let k = 0;
 // order rings from the top down so Next/Previous travels ring by ring
 for (let r = P.rows - 1; r >= 0; r--) {
-const lat = (r - (P.rows - 1) / 2) * STEP, phi = lat * RAD;
-const a = d0 * gw, b = STEP * gh; // card size in degrees of longitude / latitude
+const lat = (r - (P.rows - 1) / 2) * STEP, phi = lat * RAD, cp = Math.max(.04, Math.abs(Math.cos(phi)));
+// card size is derived from the patch it sits on: fit the card's physical aspect (cw:ch) inside the
+// slot at this latitude, so a narrow or tall slot shrinks the card instead of stretching it into a stripe
+const boxW = cp * d0 * RAD * R * gw, boxH = STEP * RAD * R * gh, asp = P.cw / P.ch;
+const cardH = Math.min(boxH, boxW / asp), cardW = cardH * asp;
+const a = cardW / (cp * R * RAD), b = cardH / (R * RAD); // card size in degrees of longitude / latitude
 const Sh = slices(a), Sv = slices(b), mh = (Sh - 1) / 2, mv = (Sv - 1) / 2;
 const al = a * RAD / Sh, be = b * RAD / Sv;
 const alf = d0 * RAD / Sh, bef = STEP * RAD / Sv; // gap-free cell, for the grid lines
-const cardW = R * a * RAD * Math.cos(phi), cardH = R * b * RAD;
 const fs = Math.max(7, Math.min(cardW, cardH) * .2);
 
 for (let c = 0; c < P.ring; c++) {
@@ -117,7 +126,7 @@ if (P.lines && (i === mh || j === mv)) lns.push(patch(lon + (i - mh) * d0 / Sh, 
 fr.appendChild(card);
 lns.forEach(e => fr.appendChild(e));
 const latR = lat * RAD, lonR = lon * RAD;
-tiles.push({card, sl, lns, lon, lat, cr: 0, sc: 1, ta: 0, dk: 0, hide: false, rl: new DOMMatrix(`rotateY(${lon}deg) rotateX(${lat}deg)`), up: new DOMPoint(0, -1, 0, 0).matrixTransform(new DOMMatrix(`rotateY(${lon}deg) rotateX(${lat}deg)`)), rb: Math.min(cardW, cardH), it, fx: Sh === 1 && Sv === 1, op: -1, fk: "",
+tiles.push({card, sl, lns, lon, lat, cr: 0, sc: 1, ta: 0, dk: 0, bs: clamp(Math.min(cardW, cardH) / 72, .2, 1.4), hide: false, rl: new DOMMatrix(`rotateY(${lon}deg) rotateX(${lat}deg)`), up: new DOMPoint(0, -1, 0, 0).matrixTransform(new DOMMatrix(`rotateY(${lon}deg) rotateX(${lat}deg)`)), rb: Math.min(cardW, cardH), it, fx: Sh === 1 && Sv === 1, op: -1, fk: "",
 d: [Math.cos(latR) * Math.sin(lonR), Math.sin(latR), Math.cos(latR) * Math.cos(lonR)]});
 k++;
 }
@@ -151,8 +160,9 @@ LEAN = P.lean * RAD; TILT = P.tilt * RAD;
 tilt.style.transform = `rotateX(${-P.tilt}deg) rotateZ(${P.lean}deg)`;
 globe.classList.toggle("hide-num", !P.num);
 ball.classList.toggle("no-body", !P.body); // the sphere body behind the cards
-const p = P.persp / 100, L = Math.min(P.depth / 100 + P.slope / 400, p * .97 - 1); // lifted / enlarged cards stay inside the clip circle
-ball.style.clipPath = L ? `circle(${50 * (1 + L) * Math.sqrt(p * p - 1) / Math.sqrt(p * p - (1 + L) * (1 + L))}%)` : "";
+// the clip circle grows to contain lifted (depth) and enlarged (slope) cards whole, plus a margin for flat card corners
+const p = P.persp / 100, grow = P.depth / 100 + P.slope / 100 * .8 + .06, L = Math.min(grow, p * .97 - 1);
+ball.style.clipPath = grow > 0 ? `circle(${50 * (1 + L) * Math.sqrt(p * p - 1) / Math.sqrt(p * p - (1 + L) * (1 + L))}%)` : "";
 }
 
 // screen angle (radians) of a tile''s local "up" vector after the tile rotation and the upri// ---- Focus maths ----
@@ -284,7 +294,7 @@ const dk = Math.round((1 - clamp(z, 0, 1)) * 100) / 100;
 if (force || t.dk !== dk) { t.dk = dk;
 t.sl.forEach((s, si) => { if (si > 0 && !t.fx) return; s.el.style.setProperty("--dk", dk > .02 ? dk.toFixed(2) : "0"); }); }
 if (t.fx) { // shadow / depth blur / glow (single-panel cards only: no seams)
-const vis = z > -.25, b = P.blurOn && vis ? Math.round(P.blur * (1 - lit) * 2) / 2 : 0, g = P.hl && spot && lit > .02 ? Math.round(spot * 16 * lit * lit) : 0;
+const vis = z > -.25, b = P.blurOn && vis ? Math.round(P.blur * t.bs * (1 - lit) * 2) / 2 : 0, g = P.hl && spot && lit > .02 ? Math.round(spot * 16 * lit * lit) : 0;
 const key = vis + "|" + b + "|" + g + "|" + dk;
 if (force || key !== t.fk) { t.fk = key;
 t.sl[0].el.style.filter = vis ? [sh, g ? `drop-shadow(0 0 ${g}px var(--accent))` : "", b ? `blur(${b}px)` : "", `saturate(${(1 - t.dk * .55).toFixed(2)}) brightness(${(1 - t.dk * .18).toFixed(2)})`].filter(Boolean).join(" ") : "none"; }
@@ -346,7 +356,7 @@ syncPanel();
 const SECS = [
 ["Sphere and Card Settings", 1, [
 ["size","Sphere size",40,300,1,"%"], ["ring","Cards on longitude (per ring)",3,48,1,""], ["rows","Cards on latitude (rows)",2,24,1,""], ["eqOn","Only the equator cards (removes the rest)"], ["eqRows","Rows kept around the equator",1,6,1,""],
-["cw","Card width",20,120,1,"%"], ["ch","Card height",20,120,1,"%"], ["cs","Card size (fill of the slot)",10,100,1,"%"], ["gap","Gap between cards (share of slot)",0,60,1,"%"],
+["cw","Card width",20,120,1,"%"], ["ch","Card height",20,120,1,"%"], ["cs","Card size (share of its slot; up to 200% fills the gap, never overlaps)",10,200,1,"%"], ["gap","Gap between cards (share of slot)",0,60,1,"%"],
 ["rad","Corner radius",0,50,1,"%"], ["rot","Card rotation",-90,90,1,"°"], ["depth","Card depth (lift off the sphere)",0,30,1,"%"],
 ["persp","3D perspective (lower = stronger)",150,1000,10,"%"], ["opac","Card opacity",5,100,1,"%"],
 ["tilt","Pole tilt toward you",-60,70,1,"°"], ["lean","Lean sideways",-45,45,1,"°"], ["body","Show sphere body (skeleton)"], ["lines","Show grid lines"], ["num","Show numbers"]]],

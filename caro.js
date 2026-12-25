@@ -70,41 +70,43 @@ return fit * P.size / 100; // size is free to grow past the view: big values cro
 }
 
 // ---- Card generation ----
+// the card is the cell: the sliders ask for a card size in degrees, and the grid reflows to the nearest whole count
+function grid(){
+const cs = P.cs / 100, w = (360 / P.ring) * (P.cw / 100) * cs, h = (180 / P.rows) * (P.ch / 100) * cs;
+let rows = Math.max(2, Math.min(24, Math.round(180 / h)));
+// equator-only view needs a row on the equator: an even count has none, so round to the nearest odd count
+if (P.eqOn && rows % 2 === 0) rows = rows < 24 ? rows + 1 : rows - 1;
+return {ring: Math.max(2, Math.min(48, Math.round(360 / w))), rows, w, h};
+}
 function build(){
 globe.textContent = ""; tiles = [];
 const fr = document.createDocumentFragment(), p = P.persp / 100, f = p / Math.sqrt(p * p - 1);
 RR = meas(); R = RR / f;
 ball.style.width = ball.style.height = 2 * RR + "px";
 ball.style.perspective = R * p + "px";
-// rows = latitude rings, always spanning pole to pole (-90..+90); cells stay square when ring = 2 x rows
-STEP = 180 / P.rows;
-const slotGap = Math.min(.9, P.gap / 100);            // share of the slot always kept empty (gap)
-const free = 1 - slotGap;                            // share of the slot a card may fill
-// cs = how much of the slot the card fills. Up to 100% it is capped at `free`, so the reserved gap
-// never shrinks. Above 100% the card closes the gap, then stops at the cell edge: a card is never
-// allowed past its own cell, so cards can never overlap.
-const fill = r => {
-if (P.cs <= 100) return Math.max(.02, Math.min(free, (r / 100) * (P.cs / 100)));
-const a = Math.max(.02, Math.min(free, r / 100));
-return Math.max(.02, Math.min(1, a + (P.cs - 100) / 100 * (1 - a)));
-};
-const gw = fill(P.cw), gh = fill(P.ch);
-const d0 = 360 / P.ring;
+// rows = latitude rings, always spanning pole to pole (-90..+90)
+const slotGap = Math.min(.9, P.gap / 100); // share of the cell always kept empty (gap)
+const free = 1 - slotGap; // share of the cell a card may fill
+// the card is the cell: the card's angular size sets the grid pitch, so a bigger card means a bigger cell
+// (fewer cards fit per ring / row) instead of a card pressed against a fixed cell edge. The grid reflows to
+// the nearest whole count; once the count hits its max the card shrinks inside its cell instead.
+const g = grid(), ring = g.ring, rows = g.rows;
+const d0 = 360 / ring;
+STEP = 180 / rows;
+const gw = Math.min(free, g.w / d0), gh = Math.min(free, g.h / STEP);
 let k = 0;
 // order rings from the top down so Next/Previous travels ring by ring
-for (let r = P.rows - 1; r >= 0; r--) {
-const lat = (r - (P.rows - 1) / 2) * STEP, phi = lat * RAD, cp = Math.max(.04, Math.abs(Math.cos(phi)));
-// card size is derived from the patch it sits on: fit the card's physical aspect (cw:ch) inside the
-// slot at this latitude, so a narrow or tall slot shrinks the card instead of stretching it into a stripe
-const boxW = cp * d0 * RAD * R * gw, boxH = STEP * RAD * R * gh, asp = P.cw / P.ch;
-const cardH = Math.min(boxH, boxW / asp), cardW = cardH * asp;
+for (let r = rows - 1; r >= 0; r--) {
+const lat = (r - (rows - 1) / 2) * STEP, phi = lat * RAD, cp = Math.max(.04, Math.abs(Math.cos(phi)));
+// the card fills its cell; the cell already grew with the card (see grid())
+const cardW = cp * d0 * RAD * R * gw, cardH = STEP * RAD * R * gh;
 const a = cardW / (cp * R * RAD), b = cardH / (R * RAD); // card size in degrees of longitude / latitude
 const Sh = slices(a), Sv = slices(b), mh = (Sh - 1) / 2, mv = (Sv - 1) / 2;
 const al = a * RAD / Sh, be = b * RAD / Sv;
 const alf = d0 * RAD / Sh, bef = STEP * RAD / Sv; // gap-free cell, for the grid lines
 const fs = Math.max(7, Math.min(cardW, cardH) * .2);
 
-for (let c = 0; c < P.ring; c++) {
+for (let c = 0; c < ring; c++) {
 const lon = c * d0, it = ITEMS[k % ITEMS.length], sl = [], lns = []; // c*d0 puts a card exactly at 0 deg (dead centre)
 const card = document.createElement("div"); card.className = "card";
 for (let i = 0; i < Sh; i++) for (let j = 0; j < Sv; j++) {
@@ -116,7 +118,7 @@ if (Sh > 1 || Sv > 1) {
 q.face.style.backgroundSize = `${Sh * 100}% ${Sv * 100}%`;
 q.face.style.backgroundPosition = `${Sh > 1 ? i * 100 / (Sh - 1) : 0}% ${Sv > 1 ? (Sv - 1 - j) * 100 / (Sv - 1) : 0}%`;
 }
-} else if (i === mh && j === mv) { q.face.style.fontSize = fs + "px"; if (fs < 10) q.face.classList.add("tiny"); q.face.innerHTML = `<span class="chip">${String(k + 1).padStart(2, "0")}</span><b>${k + 1}</b>${it.title ? `<span class="ttl">${it.title}</span>` : ""}`; }
+} else if (i === mh && j === mv) { q.face.style.fontSize = fs + "px"; if (fs < 10) q.face.classList.add("tiny"); q.face.innerHTML = `<span class="chip">${String(k + 1).padStart(2, "0")}</span><b>${k + 1}</b>${it.title ? `<span class="ttl" style="font-size:${Math.min(fs * .62, cardW / Sh * .2)}px">${it.title}</span>` : ""}`; }
 q.el.dataset.i = k;
 card.appendChild(q.el);
 sl.push({el: q.el, face: q.face, W: q.W, h: q.h, ht: q.ht, hb: q.hb, cl: [top && left, top && right, bot && right, bot && left]});
@@ -138,7 +140,7 @@ ball.classList.remove("loading");
 // equator view: keep only the rows nearest latitude 0 (hidden cards cost nothing and are skipped by navigation)
 function applyEq(){
 const lats = [...new Set(tiles.map(t => t.lat))].sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
-const keep = new Set(P.eqOn ? lats.slice(0, P.eqRows) : lats);
+const keep = new Set(P.eqOn ? lats.filter(l => Math.abs(l) < P.eqRows * STEP - 1e-6) : lats); // a band centred on the equator, so even row counts keep the rows straddling it
 tiles.forEach(t => { const h = !keep.has(t.lat); t.hide = h; t.card.style.display = h ? "none" : ""; t.lns.forEach(e => e.style.display = h ? "none" : ""); });
 active = -1; progDrawn = -1; fxv++;
 }
@@ -324,7 +326,8 @@ if (GEO.includes(k)) qb = true;
 else if (k === "rad") styleRad();
 else if (k === "rot") styleCards();
 else if (k === "depth") { styleCards(); apply(); }
-else if (k === "eqOn" || k === "eqRows") applyEq();
+else if (k === "eqOn") qb = true; // the grid row count changes with it
+else if (k === "eqRows") applyEq();
 else if (k === "body") apply();
 else if (k === "tilt" || k === "lean" || k === "num" || k === "slope" || k === "persp") apply();
 fxv++;
@@ -356,7 +359,7 @@ syncPanel();
 const SECS = [
 ["Sphere and Card Settings", 1, [
 ["size","Sphere size",40,300,1,"%"], ["ring","Cards on longitude (per ring)",3,48,1,""], ["rows","Cards on latitude (rows)",2,24,1,""], ["eqOn","Only the equator cards (removes the rest)"], ["eqRows","Rows kept around the equator",1,6,1,""],
-["cw","Card width",20,120,1,"%"], ["ch","Card height",20,120,1,"%"], ["cs","Card size (share of its slot; up to 200% fills the gap, never overlaps)",10,200,1,"%"], ["gap","Gap between cards (share of slot)",0,60,1,"%"],
+["cw","Card width",20,120,1,"%"], ["ch","Card height",20,120,1,"%"], ["cs","Card size (the grid cell grows with the card)",10,200,1,"%"], ["gap","Gap between cards (share of cell)",0,60,1,"%"],
 ["rad","Corner radius",0,50,1,"%"], ["rot","Card rotation",-90,90,1,"°"], ["depth","Card depth (lift off the sphere)",0,30,1,"%"],
 ["persp","3D perspective (lower = stronger)",150,1000,10,"%"], ["opac","Card opacity",5,100,1,"%"],
 ["tilt","Pole tilt toward you",-60,70,1,"°"], ["lean","Lean sideways",-45,45,1,"°"], ["body","Show sphere body (skeleton)"], ["lines","Show grid lines"], ["num","Show numbers"]]],
@@ -417,8 +420,8 @@ body.appendChild(w);
 });
 const tot = document.createElement("p"); tot.id = "total"; tot.className = "ctl-total";
 ctl.querySelector(".sec>div").appendChild(tot);
-syncs.push(() => { const r = P.eqOn ? Math.min(P.eqRows, P.rows) : P.rows, n = r * P.ring;
-tot.innerHTML = `<span class="tot-row"><span class="tot-count"><b>${n}</b> cards</span><span class="tot-grid">${r} × ${P.ring} grid</span></span>` + (P.eqOn ? `<span class="tot-note tot-scope">Equator only</span>` : "") + (P.rows * 2 !== P.ring ? `<span class="tot-note">Keep rows at half the column count for square cards</span>` : ""); });
+syncs.push(() => { const g = grid(), st = 180 / g.rows, r = P.eqOn ? [...Array(g.rows).keys()].filter(i => Math.abs((i - (g.rows - 1) / 2) * st) < P.eqRows * st - 1e-6).length : g.rows, n = r * g.ring;
+tot.innerHTML = `<span class="tot-row"><span class="tot-count"><b>${n}</b> cards</span><span class="tot-grid">${r} × ${g.ring} grid</span></span>` + (P.eqOn ? `<span class="tot-note tot-scope">Equator only</span>` : "") + (g.rows * 2 !== g.ring ? `<span class="tot-note">Keep rows at half the column count for square cards</span>` : ""); });
 
 // ---- Preview management (does not touch the card configuration P) ----
 const stage = document.getElementById("stage"), device = document.getElementById("device");
@@ -465,7 +468,7 @@ const head = extra => `<!DOCTYPE html>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&display=swap">
 ${extra}
 </head>`;
-const genCSS = () => `/* ${P.rows * P.ring} cards (${P.rows} rows x ${P.ring} columns) · tilt ${P.tilt}° · lean ${P.lean}° · perspective ${P.persp}% */\n` + cut(CSS, "/*CSS-START*/", "/*CSS-END*/") + `\n.tilt{transform:rotateX(${-P.tilt}deg) rotateZ(${P.lean}deg)}\n`;
+const genCSS = () => `/* ${grid().rows * grid().ring} cards (${grid().rows} rows x ${grid().ring} columns) · tilt ${P.tilt}° · lean ${P.lean}° · perspective ${P.persp}% */\n` + cut(CSS, "/*CSS-START*/", "/*CSS-END*/") + `\n.tilt{transform:rotateX(${-P.tilt}deg) rotateZ(${P.lean}deg)}\n`;
 const genJS = () => "/* Generated from the current settings. Edit ITEMS to use your own content. */\n" +
 cut(SRC, "/*ENGINE*/", "/*END-ENGINE*/").replace("const P = Object.assign({}, DEF);", "const P = " + JSON.stringify(P, null, 1).replace(/\n\s*/g, " ") + ";") + "\n";
 const genHTML = () => head(`<link rel="stylesheet" href="caro.css">`) + `\n<body>\n${bodyHTML()}\n<script src="caro.js"><\/script>\n</body>\n</html>\n`;
@@ -494,7 +497,7 @@ const metaEl = cd.querySelector("#exp-meta");
 async function renderCode(){
 cd.querySelectorAll("[role=tab]").forEach(b => { const on = b.dataset.t === tab; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
 cd.querySelector("#cp1-label").textContent = "Copy " + ({html: "HTML", css: "CSS", js: "JS"})[tab];
-metaEl.textContent = P.rows * P.ring + " cards · " + P.rows + "×" + P.ring + " grid";
+metaEl.textContent = grid().rows * grid().ring + " cards · " + grid().rows + "×" + grid().ring + " grid";
 const src = await loadSrc();
 pre.textContent = src ? GEN[tab]() : "";
 if (!src) pre.textContent = "// The exporter reads caro.css and caro.js from this folder.\n// Run a local server (e.g. npx serve .) and reopen this page,\n// or open caro.css / caro.js here directly.";
